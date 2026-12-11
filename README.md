@@ -1,8 +1,12 @@
 # Sommer Connect
 
-Portes de garage Sommer
+Open, close and watch your **SOMMER** garage doors, gates and barriers from Gladys, through a **SOMweb** box: the SOMweb cloud (`https://<UDI>.somweb.world`) and/or the box address on the home network, the same protocol as the SOMMER app and the Home Assistant SOMweb integration.
 
-_Intégration Sommer Connect pour Gladys Assistant._
+_Ouvrez, fermez et surveillez vos portes de garage et portails SOMMER via SOMweb._
+
+- One Gladys device per door: open / close control and an opening sensor.
+- Local first with cloud fallback (or the reverse), shown on each device badge.
+- Scene triggers (door opened or closed, connection lost or restored), scene actions (operate a door, read its state) and a dashboard widget.
 
 An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
 

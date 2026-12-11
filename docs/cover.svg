@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="534" viewBox="0 0 800 534">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b3a6e"/>
+      <stop offset="1" stop-color="#06213f"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="534" fill="url(#bg)"/>
+  <!-- Soft ground line -->
+  <rect x="0" y="420" width="800" height="114" fill="#041a33"/>
+
+  <!-- Garage: roof and walls -->
+  <g transform="translate(70 70)">
+    <path d="M0 140 L170 30 L340 140" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="30" y="140" width="280" height="210" rx="6" fill="#123f72" stroke="#ffffff" stroke-width="10"/>
+    <!-- Sectional door, half open -->
+    <rect x="70" y="180" width="200" height="170" fill="#041a33"/>
+    <g fill="#e8eef6">
+      <rect x="70" y="180" width="200" height="28" rx="3"/>
+      <rect x="70" y="212" width="200" height="28" rx="3"/>
+      <rect x="70" y="244" width="200" height="28" rx="3"/>
+    </g>
+    <g fill="#c4d2e3">
+      <rect x="82" y="190" width="176" height="6" rx="3"/>
+      <rect x="82" y="222" width="176" height="6" rx="3"/>
+      <rect x="82" y="254" width="176" height="6" rx="3"/>
+    </g>
+    <!-- Up arrow: the door opens -->
+    <path d="M170 336 L170 290 M150 308 L170 288 L190 308" fill="none" stroke="#f39200" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Remote signal waves -->
+    <g fill="none" stroke="#f39200" stroke-width="9" stroke-linecap="round">
+      <path d="M300 40 A40 40 0 0 1 340 80"/>
+      <path d="M300 10 A70 70 0 0 1 370 80"/>
+    </g>
+    <circle cx="300" cy="80" r="9" fill="#f39200"/>
+  </g>
+
+  <!-- Name -->
+  <text x="450" y="230" font-family="Lato, DejaVu Sans, sans-serif" font-weight="bold" font-size="76" fill="#ffffff">Sommer</text>
+  <text x="450" y="310" font-family="Lato, DejaVu Sans, sans-serif" font-weight="bold" font-size="76" fill="#f39200">Connect</text>
+  <text x="452" y="356" font-family="Lato, DejaVu Sans, sans-serif" font-size="21" fill="#c4d2e3">Garage doors &amp; gates · SOMweb</text>
+
+  <text x="400" y="490" text-anchor="middle" font-family="Lato, DejaVu Sans, sans-serif" font-size="22" fill="#8fa6c2">for Gladys Assistant</text>
+</svg>
