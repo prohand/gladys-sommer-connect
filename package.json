@@ -2,7 +2,7 @@
   "name": "gladys-sommer-connect",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "Gladys Assistant integration for SOMMER garage doors and gates through SOMweb (cloud and local).",
   "type": "module",
   "main": "index.js",
   "scripts": {

@@ -1,169 +1,156 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widget (manifest `widgets`): the state of the SOMMER doors at a
+// glance, the connection route, and open / close shortcuts.
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
-//
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// The content is pulled by Gladys (cached `ttl_seconds`) and nudged with
+// requestWidgetRefresh when a door or the connection changes (src/app.js).
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { WIDGET_BUTTON_STYLES, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { DOOR_STATES } from './somweb.js';
+import { TEXTS, STATE_LABELS, TRANSPORT_LABELS, pick, formatLocalized } from './i18n.js';
 
-const logger = createLogger({ name: 'widgets' });
+export const WIDGET_KEY = 'garage_doors';
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
-
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
-
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
-  },
+const LABELS = {
+  openDoors: { en: 'Open', fr: 'Ouvertes', de: 'Offen', es: 'Abiertas' },
+  connection: { en: 'Connection', fr: 'Connexion', de: 'Verbindung', es: 'Conexión' },
+  open: { en: 'Open', fr: 'Ouvrir', de: 'Öffnen', es: 'Abrir' },
+  close: { en: 'Close', fr: 'Fermer', de: 'Schließen', es: 'Cerrar' },
+  refresh: { en: 'Refresh', fr: 'Rafraîchir', de: 'Aktualisieren', es: 'Actualizar' },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
-}
+const STATE_COLORS = {
+  [DOOR_STATES.OPEN]: WIDGET_COLORS.WARNING,
+  [DOOR_STATES.CLOSED]: WIDGET_COLORS.SUCCESS,
+  [DOOR_STATES.UNKNOWN]: WIDGET_COLORS.NEUTRAL,
+};
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
-    return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
-    };
-  }
-  return { value, color };
-}
-
-export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
-    },
-
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
-      }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
-    },
-  },
+const STATE_ICONS = {
+  [DOOR_STATES.OPEN]: 'unlock',
+  [DOOR_STATES.CLOSED]: 'lock',
+  [DOOR_STATES.UNKNOWN]: 'help-circle',
 };
 
 /**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
+ * Widget content for a hub snapshot.
+ * @param {ReturnType<import('./hub.js').SommerHub['snapshot']>} snapshot
+ * @param {{ door?: string }} [settings]
+ * @param {string} [language]
  */
-export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
+export function buildContent(snapshot, settings = {}, language = 'en') {
+  const components = [];
+  const selected = settings.door
+    ? snapshot.doors.filter((d) => d.externalId === settings.door)
+    : [];
+  const doors = selected.length > 0 ? selected : snapshot.doors;
+
+  if (snapshot.error) {
+    components.push({ type: 'text', variant: 'caption', text: snapshot.error.text });
   }
+
+  if (doors.length > 0) {
+    const known = doors.filter((door) => door.state !== DOOR_STATES.UNKNOWN);
+    const open = doors.filter((door) => door.state === DOOR_STATES.OPEN).length;
+    components.push({
+      type: 'value',
+      label: LABELS.openDoors,
+      value: known.length > 0 ? `${open}/${doors.length}` : '–',
+      icon: open > 0 ? 'unlock' : 'lock',
+      color:
+        known.length === 0
+          ? WIDGET_COLORS.NEUTRAL
+          : open > 0
+            ? WIDGET_COLORS.WARNING
+            : WIDGET_COLORS.SUCCESS,
+    });
+  }
+
+  const connectionColor = !snapshot.connected
+    ? WIDGET_COLORS.DANGER
+    : snapshot.degraded
+      ? WIDGET_COLORS.WARNING
+      : WIDGET_COLORS.SUCCESS;
+  components.push({
+    type: 'status',
+    items: [
+      // Nine doors at most: the tenth row is the connection.
+      ...doors.slice(0, 9).map((door) => ({
+        label: door.name,
+        value: pick(STATE_LABELS[door.state] ?? STATE_LABELS.unknown, language),
+        icon: STATE_ICONS[door.state] ?? STATE_ICONS.unknown,
+        color: STATE_COLORS[door.state] ?? WIDGET_COLORS.NEUTRAL,
+      })),
+      {
+        label: pick(LABELS.connection, language),
+        value: pick(
+          TRANSPORT_LABELS[snapshot.connected ? snapshot.transport : 'unreachable'],
+          language,
+        ),
+        icon: snapshot.connected ? 'wifi' : 'wifi-off',
+        color: connectionColor,
+      },
+    ],
+  });
+
+  // Open / close shortcuts for one door: the one chosen in the settings, or
+  // the only door of the box.
+  if (doors.length === 1 && snapshot.connected) {
+    const params = { door: doors[0].externalId };
+    components.push(
+      {
+        type: 'button',
+        label: LABELS.open,
+        icon: 'chevrons-up',
+        style: WIDGET_BUTTON_STYLES.PRIMARY,
+        // Opening a garage from a screen deserves a confirmation.
+        action: { key: 'open', params, confirm: true },
+      },
+      {
+        type: 'button',
+        label: LABELS.close,
+        icon: 'chevrons-down',
+        style: WIDGET_BUTTON_STYLES.SECONDARY,
+        action: { key: 'close', params },
+      },
+    );
+  }
+  components.push({
+    type: 'button',
+    label: LABELS.refresh,
+    icon: 'refresh-cw',
+    style: WIDGET_BUTTON_STYLES.SECONDARY,
+    action: { key: 'refresh' },
+  });
+
+  return { ttl_seconds: 30, components };
 }
+
+export const WIDGETS = {
+  [WIDGET_KEY]: {
+    /** @param {{ hub: import('./hub.js').SommerHub, settings?: Record<string, unknown>, language?: string }} ctx */
+    async get({ hub, settings, language }) {
+      return buildContent(hub.snapshot(), settings ?? {}, language);
+    },
+
+    /** @param {{ hub: import('./hub.js').SommerHub, actionKey: string, params?: Record<string, unknown> }} ctx */
+    async action({ hub, actionKey, params }) {
+      if (actionKey === 'refresh') {
+        await hub.refresh();
+        return TEXTS.refreshed;
+      }
+      if (actionKey === 'open' || actionKey === 'close') {
+        const externalId = String(params?.door ?? '');
+        const result = await hub.operate(externalId, actionKey);
+        const name = hub.findDoor(externalId)?.name ?? '';
+        return result.sent
+          ? formatLocalized(TEXTS.commandSent, { name })
+          : formatLocalized(TEXTS.alreadyThere, {
+              name,
+              state: STATE_LABELS[result.previousState],
+            });
+      }
+      throw new Error(`Unknown widget action "${actionKey}"`);
+    },
+  },
+};
